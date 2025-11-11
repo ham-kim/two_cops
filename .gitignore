@@ -1,0 +1,18 @@
+# ROS2 colcon build artifacts
+build/
+install/
+log/
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# VSCode / IDE metadata
+.vscode/
+.idea/
+*.swp
+
+# macOS / system files
+.DS_Store
+Thumbs.db
