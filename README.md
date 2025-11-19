@@ -34,7 +34,7 @@ To run `NavToPose`, you need to launch `localization` and `navigation`, and set 
 4. send goal position
 
     ```bash
-    ros2 action send_goal /robot1/navigate_to_pose nav2_msgs/action/NavigateToPose "
+    ros2 action send_goal /robot<n>/navigate_to_pose nav2_msgs/action/NavigateToPose "
     pose:
       header:
         frame_id: map
@@ -60,3 +60,11 @@ You can also run these step through the script(`nav2pose.launch.py`)
     ```
     ros2 launch turtlebot4_nav2pose nav2pose.launch.py namespace:=/robot<n> map:=$HOME/turtlebot4_ws/maps/key_map.yaml   params_file:=$HOME/turtlebot4_ws/maps/local2.yaml nav2_params_file:=$HOME/turtlebot4_ws/maps/nav2_net2.yaml  initial_x:=0.09 initial_y:=0.67 initial_yaw:=1.57
     ```
+
+### Detection & Tracking
+
+To run `Detection` node and `Tracking` node, run the following command:
+
+  ```
+  ros2 launch turtlebot4_tracking yolo_move_robot.launch.py namespace:=robot<n> model_path:=/home/rokey/turtlebot4_ws/model/best.pt rgb_topic:=/robot<n>/oakd/rgb/image_raw/compressed depth_topic:=/robot<n>/oakd/stereo/image_raw cam_info_topic:=/robot<n>/oakd/rgb/camera_info
+  ```
