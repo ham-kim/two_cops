@@ -24,7 +24,7 @@ class MoveRobot(Node):
         self.create_subscription(Float32, 'detected_distance', self.dist_cb, 10)
         self.create_subscription(Bool, 'object_detected', self.detect_cb, 10)
 
-        self.target_dist = 0.7
+        self.target_dist = 0.9
 
         self.timer = self.create_timer(1.0 / 60.0, self.timer_callback)
 
