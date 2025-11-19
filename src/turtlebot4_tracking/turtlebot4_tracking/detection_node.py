@@ -13,6 +13,7 @@ import math
 import time
 import queue
 import threading
+
 RGB_TOPIC = "/robot3/oakd/rgb/image_raw/compressed"
 DEPTH_TOPIC = "/robot3/oakd/stereo/image_raw"
 CAM_INFO_TOPIC = "/robot3/oakd/rgb/camera_info"
@@ -99,25 +100,34 @@ class YOLODepthFusion(Node):
     # ========================================================
     # YOLO 추론 + Depth fusion
     # ========================================================
-    def run_yolo(self, rgb):
-        if self.depth_image is None:
-            return
-        depth = self.depth_image
-        # depth 크기 맞추기
-        if depth.shape[:2] != rgb.shape[:2]:
-            depth = cv2.resize(depth, (rgb.shape[1], rgb.shape[0]))
-        results = self.model.predict(rgb, imgsz=416, conf=0.5, verbose=False)[0]
-        detected_flag = False
-        h, w = depth.shape[:2]
-        for box in results.boxes:
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
-            cls = int(box.cls[0])
-            label = self.model.names[cls]
-            # redcar만 추적한다면 아래 줄 유지
-            if label != 'redcar': continue
+def run_yolo(self, rgb):
+    if self.depth_image is None:
+        return
+    depth = self.depth_image
+    # depth 크기 맞추기
+    if depth.shape[:2] != rgb.shape[:2]:
+        depth = cv2.resize(depth, (rgb.shape[1], rgb.shape[0]))
+    # YOLO 추론
+    results = self.model.predict(rgb, imgsz=416, conf=0.5, verbose=False)[0]
+    detected_flag = False
+    h, w = depth.shape[:2]
+    for box in results.boxes:
+        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        cls = int(box.cls[0])
+        label = self.model.names[cls]
+        # =============================
+        # 모든 클래스 bbox 표시 (whitecar 포함)
+        # =============================
+        cv2.rectangle(rgb, (x1, y1), (x2, y2), (0,255,0), 2)
+        # 중심점 표시
+        cx_px = int((x1 + x2) / 2)
+        cy_px = int((y1 + y2) / 2)
+        cv2.circle(rgb, (cx_px, cy_px), 4, (0,0,255), -1)
+        # =============================
+        # :불: redcar일 때만 거리/각도 publish
+        # =============================
+        if label == "redcar":
             detected_flag = True
-            cx_px = int((x1 + x2) / 2)
-            cy_px = int((y1 + y2) / 2)
             # depth 값
             distance_m = self.get_depth_at(depth, cx_px, cy_px)
             if math.isnan(distance_m) or distance_m <= 0:
@@ -133,19 +143,22 @@ class YOLODepthFusion(Node):
                 img_center = w / 2
                 angle_deg = (cx_px - img_center) * (FOV / w)
                 x_offset = distance_m * math.sin(math.radians(angle_deg))
-            # publish
+            # redcar만 publish
             self.x_pub.publish(Float32(data=x_offset))
             self.angle_pub.publish(Float32(data=angle_deg))
             self.dist_pub.publish(Float32(data=distance_m))
-            # 시각화
-            cv2.rectangle(rgb, (x1, y1), (x2, y2), (0,255,0), 2)
-            cv2.circle(rgb, (cx_px, cy_px), 4, (0,0,255), -1)
+            # redcar는 거리/각도 표시
             cv2.putText(rgb, f"{label} {distance_m:.2f}m {angle_deg:.1f}deg",
                         (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
-        # detect 여부 발행
-        self.detected_pub.publish(Bool(data=detected_flag))
-        cv2.imshow("YOLO Depth Fusion", rgb)
-        cv2.waitKey(1)
+        else:
+            # whitecar 등 다른 클래스는 이름만 표시
+            cv2.putText(rgb, f"{label}",
+                        (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
+    # detect 여부 발행 (redcar가 있으면 True)
+    self.detected_pub.publish(Bool(data=detected_flag))
+    # 화면 표시
+    cv2.imshow("YOLO Depth Fusion", rgb)
+    cv2.waitKey(1)
     # ========================================================
     # depth 픽셀 읽기
     # ========================================================

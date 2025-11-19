@@ -8,7 +8,7 @@ from geometry_msgs.msg import Twist
 class MoveRobot(Node):
     def __init__(self):
         super().__init__('move_robot_realtime')
-        self.publisher_ = self.create_publisher(Twist, '/robot3/cmd_vel', 10)
+        self.publisher_ = self.create_publisher(Twist, '/robot3/cmd_vel_track', 10)
         self.finished_pub = self.create_publisher(Bool, '/robot3/mission_finished', 10)
         self.backup_request = self.create_publisher(Bool, '/robot3/backup_request', 10)
         self.angle = None
@@ -29,10 +29,13 @@ class MoveRobot(Node):
                 self.get_logger().info(":흰색_확인_표시: 첫 감지! 추종 시작")
                 self.has_seen_detect = True
             self.last_detect_time = time.time()
+
     def angle_callback(self, msg: Float32):
         self.angle = msg.data
+    
     def distance_callback(self, msg: Float32):
         self.distance = msg.data
+    
     def control_loop(self):
         twist = Twist()
         # 0) 첫 감지 전에는 항상 정지 (뒤에 있다가 앞으로 나와도 OK)
@@ -49,6 +52,105 @@ class MoveRobot(Node):
             self.backup_request.publish(finish_msg)
             self.get_logger().info(":경광등: Mission Finished (Object Lost)")
             return False  # 소실 시 종료 유지(원하면 True로 바꿔 정지 유지)
+        
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         # 2) 각도·거리 값 없으면 대기
         if self.angle is None or self.distance is None:
             return True
