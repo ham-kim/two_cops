@@ -130,6 +130,7 @@ class YOLODepthFusion(Node):
         # depth 크기 맞추기
         if depth.shape[:2] != rgb.shape[:2]:
             depth = cv2.resize(depth, (rgb.shape[1], rgb.shape[0]))
+        # YOLO 추론
         results = self.model.predict(rgb, imgsz=416, conf=0.5, verbose=False)[0]
         detected_flag = False
         h, w = depth.shape[:2]
@@ -137,40 +138,52 @@ class YOLODepthFusion(Node):
             x1, y1, x2, y2 = map(int, box.xyxy[0])
             cls = int(box.cls[0])
             label = self.model.names[cls]
-            # redcar만 추적한다면 아래 줄 유지
-            if label != 'redcar': continue
-            detected_flag = True
+            # =============================
+            # 모든 클래스 bbox 표시 (whitecar 포함)
+            # =============================
+            cv2.rectangle(rgb, (x1, y1), (x2, y2), (0,255,0), 2)
+            # 중심점 표시
             cx_px = int((x1 + x2) / 2)
             cy_px = int((y1 + y2) / 2)
-            # depth 값
-            distance_m = self.get_depth_at(depth, cx_px, cy_px)
-            if math.isnan(distance_m) or distance_m <= 0:
-                continue
-            # 카메라 파라미터 기반 angle 계산
-            if self.fx:
-                X = distance_m * ((cx_px - self.cx) / self.fx)
-                Z = distance_m
-                angle_deg = math.degrees(math.atan2(X, Z))
-                x_offset = X
-            else:
-                FOV = 70.0
-                img_center = w / 2
-                angle_deg = (cx_px - img_center) * (FOV / w)
-                x_offset = distance_m * math.sin(math.radians(angle_deg))
-            # publish
-            self.x_pub.publish(Float32(data=x_offset))
-            self.angle_pub.publish(Float32(data=angle_deg))
-            self.dist_pub.publish(Float32(data=distance_m))
-            # 시각화
-            cv2.rectangle(rgb, (x1, y1), (x2, y2), (0,255,0), 2)
             cv2.circle(rgb, (cx_px, cy_px), 4, (0,0,255), -1)
-            cv2.putText(rgb, f"{label} {distance_m:.2f}m {angle_deg:.1f}deg",
-                        (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
+            # =============================
+            # :불: redcar일 때만 거리/각도 publish
+            # =============================
+            if label == "redcar":
+                detected_flag = True
+                # depth 값
+                distance_m = self.get_depth_at(depth, cx_px, cy_px)
+                if math.isnan(distance_m) or distance_m <= 0:
+                    continue
+                # 카메라 파라미터 기반 angle 계산
+                if self.fx:
+                    X = distance_m * ((cx_px - self.cx) / self.fx)
+                    Z = distance_m
+                    angle_deg = math.degrees(math.atan2(X, Z))
+                    x_offset = X
+                else:
+                    FOV = 70.0
+                    img_center = w / 2
+                    angle_deg = (cx_px - img_center) * (FOV / w)
+                    x_offset = distance_m * math.sin(math.radians(angle_deg))
+                # redcar만 publish
+                self.x_pub.publish(Float32(data=x_offset))
+                self.angle_pub.publish(Float32(data=angle_deg))
+                self.dist_pub.publish(Float32(data=distance_m))
+                # redcar는 거리/각도 표시
+                cv2.putText(rgb, f"{label} {distance_m:.2f}m {angle_deg:.1f}deg",
+                            (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
+            else:
+                # whitecar 등 다른 클래스는 이름만 표시
+                cv2.putText(rgb, f"{label}",
+                            (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
+
         # detect 여부 발행
         self.detected_pub.publish(Bool(data=detected_flag))
         try:
             img_msg = self.bridge.cv2_to_imgmsg(rgb, encoding='bgr8')
             self.debug_image_pub.publish(img_msg)
+
         except Exception as e:
             self.get_logger().warn(f"[DEBUG] Failed to publish debug image: {e}")
     # ========================================================
