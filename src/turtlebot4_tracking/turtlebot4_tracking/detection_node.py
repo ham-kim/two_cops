@@ -13,22 +13,33 @@ import math
 import time
 import queue
 import threading
-RGB_TOPIC = "/robot3/oakd/rgb/image_raw/compressed"
-DEPTH_TOPIC = "/robot3/oakd/stereo/image_raw"
-CAM_INFO_TOPIC = "/robot3/oakd/rgb/camera_info"
+
 class YOLODepthFusion(Node):
     def __init__(self):
         super().__init__('yolo_depth_fusion')
+
+        # declare parameters
+        self.declare_parameter("model_path", "/home/rokey/turtlebot4_ws/model/best.pt")
+        self.declare_parameter("rgb_topic", "oakd/rgb/image_raw/compressed")
+        self.declare_parameter("depth_topic", "oakd/stereo/image_raw")
+        self.declare_parameter("cam_info_topic", "oakd/rgb/camera_info")
+
+        model_path = self.get_parameter("model_path").value
+        rgb_topic = self.get_parameter("rgb_topic").value
+        depth_topic = self.get_parameter("depth_topic").value
+        cam_info_topic = self.get_parameter("cam_info_topic").value
+
         qos_profile = QoSProfile(
             reliability=QoSReliabilityPolicy.BEST_EFFORT,
             history=QoSHistoryPolicy.KEEP_LAST,
             depth=1
         )
+
         self.bridge = CvBridge()
+
         # ===============================
         # YOLO MODEL
         # ===============================
-        model_path = "/home/haemin/turtlebot4_ws/src/turtlebot4_tracking/resource/best.pt"
         self.get_logger().info(f"Loading YOLO model: {model_path}")
         self.model = YOLO(model_path)
         self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -36,6 +47,7 @@ class YOLODepthFusion(Node):
         self.model.overrides["imgsz"] = 416
         self.model.overrides["half"] = (self.device == "cuda")
         self.get_logger().info(f"YOLO device = {self.device}")
+
         # =================================
         # FPS 제한을 위한 변수
         # =================================
@@ -48,14 +60,20 @@ class YOLODepthFusion(Node):
         self.camera_info = None
         self.fx = self.fy = self.cx = self.cy = None
         # 퍼블리셔
-        self.x_pub = self.create_publisher(Float32, '/robot3/detected_x', 10)
-        self.angle_pub = self.create_publisher(Float32, '/robot3/detected_angle', 10)
-        self.dist_pub = self.create_publisher(Float32, '/robot3/detected_distance', 10)
-        self.detected_pub = self.create_publisher(Bool, '/robot3/object_detected', 10)
+        self.x_pub = self.create_publisher(Float32, 'detected_x', 10)
+        self.angle_pub = self.create_publisher(Float32, 'detected_angle', 10)
+        self.dist_pub = self.create_publisher(Float32, 'detected_distance', 10)
+        self.detected_pub = self.create_publisher(Bool, 'object_detected', 10)
+
+        self.debug_image_pub = self.create_publisher(Image, 'yolo_annotated_img', 10)
+
         # 구독자
-        self.create_subscription(CompressedImage, RGB_TOPIC, self.rgb_callback, qos_profile)
-        self.create_subscription(Image, DEPTH_TOPIC, self.depth_callback, qos_profile)
-        self.create_subscription(CameraInfo, CAM_INFO_TOPIC, self.camera_info_callback, qos_profile)
+        self.rgb_count = 0
+        self.depth_count = 0
+        self.create_subscription(CompressedImage, rgb_topic, self.rgb_callback, qos_profile)
+        self.create_subscription(Image, depth_topic, self.depth_callback, qos_profile)
+        self.create_subscription(CameraInfo, cam_info_topic, self.camera_info_callback, qos_profile)
+
         # ===============================
         # YOLO 스레드 시작
         # ===============================
@@ -66,12 +84,18 @@ class YOLODepthFusion(Node):
     # RGB 콜백 → YOLO thread로 전달만 함
     # ========================================================
     def rgb_callback(self, msg: CompressedImage):
+        self.rgb_count += 1
+        if self.rgb_count % 30 == 0:
+            self.get_logger().info(f"[DEBUG] RGB frames received: {self.rgb_count}")
         np_arr = np.frombuffer(msg.data, np.uint8)
         img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
         if img is not None:
             if not self.rgb_queue.full():
                 self.rgb_queue.put(img)
     def depth_callback(self, msg: Image):
+        self.depth_count += 1
+        if self.depth_count % 30 == 0:
+            self.get_logger().info(f"[DEBUG] Depth frames received: {self.depth_count}")
         self.depth_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
     def camera_info_callback(self, msg: CameraInfo):
         self.camera_info = msg
@@ -144,8 +168,11 @@ class YOLODepthFusion(Node):
                         (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
         # detect 여부 발행
         self.detected_pub.publish(Bool(data=detected_flag))
-        cv2.imshow("YOLO Depth Fusion", rgb)
-        cv2.waitKey(1)
+        try:
+            img_msg = self.bridge.cv2_to_imgmsg(rgb, encoding='bgr8')
+            self.debug_image_pub.publish(img_msg)
+        except Exception as e:
+            self.get_logger().warn(f"[DEBUG] Failed to publish debug image: {e}")
     # ========================================================
     # depth 픽셀 읽기
     # ========================================================

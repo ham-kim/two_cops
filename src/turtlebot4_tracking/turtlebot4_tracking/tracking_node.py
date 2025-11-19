@@ -8,21 +8,21 @@ from geometry_msgs.msg import Twist
 class MoveRobot(Node):
     def __init__(self):
         super().__init__('move_robot_realtime')
-        self.publisher_ = self.create_publisher(Twist, '/robot3/cmd_vel', 10)
-        self.finished_pub = self.create_publisher(Bool, '/robot3/mission_finished', 10)
-        self.backup_request = self.create_publisher(Bool, '/robot3/backup_request', 10)
+        self.publisher_ = self.create_publisher(Twist, 'cmd_vel', 10)
+        self.finished_pub = self.create_publisher(Bool, 'mission_finished', 10)
+        self.backup_request = self.create_publisher(Bool, 'backup_request', 10)
         self.angle = None
         self.distance = None
         # :오른쪽을_가리키는_손_모양: 첫 감지 전에는 타임아웃 미적용
         self.has_seen_detect = False
         self.last_detect_time = None
         self.no_detect_seconds = 1.5
-        self.create_subscription(Float32, '/robot3/detected_angle', self.angle_callback, 10)
-        self.create_subscription(Float32, '/robot3/detected_distance', self.distance_callback, 10)
-        self.create_subscription(Bool,   '/robot3/object_detected',  self.detected_callback, 10)
+        self.create_subscription(Float32, 'detected_angle', self.angle_callback, 10)
+        self.create_subscription(Float32, 'detected_distance', self.distance_callback, 10)
+        self.create_subscription(Bool, 'object_detected', self.detected_callback, 10)
         self.target_distance = 0.1
         self.get_logger().info(":로켓: MoveRobot 시작! (첫 감지 전 정지 대기 → 첫 감지 후 추종)")
-        
+
     def detected_callback(self, msg: Bool):
         if msg.data:
             if not self.has_seen_detect:
@@ -73,7 +73,7 @@ class MoveRobot(Node):
             f"[CTRL] angle={angle:.2f}°, dist={distance:.2f}m → v={twist.linear.x:.2f}, w={twist.angular.z:.2f}"
         )
         return True
-    
+
 def main(args=None):
     rclpy.init(args=args)
     node = MoveRobot()

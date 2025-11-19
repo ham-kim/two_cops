@@ -23,28 +23,28 @@ class RedcarGlobalPoseNode(Node):
         # ===== 구독자 =====
         self.create_subscription(
             PoseWithCovarianceStamped,
-            '/robot3/amcl_pose',
+            'amcl_pose',
             self.amcl_callback,
             10
         )
 
         self.create_subscription(
             Float32,
-            '/robot3/detected_distance',
+            'detected_distance',
             self.distance_callback,
             10
         )
 
         self.create_subscription(
             Float32,
-            '/robot3/detected_angle',
+            'detected_angle',
             self.angle_callback,
             10
         )
 
         self.create_subscription(
             Bool,
-            '/robot3/object_detected',
+            'object_detected',
             self.detected_callback,
             10
         )
@@ -52,7 +52,7 @@ class RedcarGlobalPoseNode(Node):
         # ===== 퍼블리셔 =====
         self.redcar_pose_pub = self.create_publisher(
             PoseStamped,
-            '/robot3/redcar_global_pose',
+            'redcar_global_pose',
             10
         )
 
