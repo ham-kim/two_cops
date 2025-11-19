@@ -1,6 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+############### 인자 파싱 ###############
+
+NAME_SPACE=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n|--n|--ns|--namespace)
+      ROBOT_ID="$2"
+      NAME_SPACE="/robot${ROBOT_ID}"
+      shift 2
+      ;;
+    *)
+      echo "Unknown option: $1"
+      echo "Usage: ./prep_checker --n <robot_number>"
+      exit 1
+      ;;
+  esac
+done
+
+# 기본값 (옵션을 입력하지 않은 경우)
+if [[ -z "${NAME_SPACE}" ]]; then
+  NAME_SPACE="/robot1"
+fi
+
+echo "Using namespace: ${NAME_SPACE}"
+
 ############### 설정값 (필요하면 여기만 수정) ###############
 
 ODOM_FRAME=${ODOM_FRAME:-odom}
@@ -30,8 +56,6 @@ echo "MAP_TOPIC      = ${MAP_TOPIC}"
 echo "TIMEOUT        = ${TIMEOUT}s"
 echo "===================================================="
 echo
-
-NAME_SPACE="/robot1"
 
 # 0. ROS 환경 대략 체크
 if ! command -v ros2 >/dev/null 2>&1; then
