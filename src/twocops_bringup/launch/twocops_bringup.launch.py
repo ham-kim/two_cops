@@ -5,7 +5,6 @@ from launch.actions import (
     RegisterEventHandler,
     ExecuteProcess,
     IncludeLaunchDescription,
-    TimerAction,
 )
 from launch.substitutions import LaunchConfiguration
 from launch.event_handlers import OnProcessExit
@@ -21,10 +20,10 @@ import os
 def generate_launch_description():
     # ----- Launch arguments -----
     declare_robot_id = DeclareLaunchArgument(
-    'robot_id',
-    default_value='1',
-    description='Robot ID (1 or 3)',
-)
+        'robot_id',
+        default_value='1',
+        description='Robot ID (1 or 3)',
+    )
 
     declare_partner_robot_id = DeclareLaunchArgument(
         'partner_robot_id',
@@ -56,7 +55,6 @@ def generate_launch_description():
         description='Text file containing "x y yaw" for initial pose',
     )
 
-    # tracking에서 쓸 YOLO 모델 경로 (원하면 launch에서 override 가능)
     declare_tracking_model_path = DeclareLaunchArgument(
         'tracking_model_path',
         default_value=os.path.expanduser('~/turtlebot4_ws/model/best.pt'),
@@ -73,11 +71,10 @@ def generate_launch_description():
         initial_pose_file = LaunchConfiguration('initial_pose_file').perform(context)
         tracking_model_path = LaunchConfiguration('tracking_model_path').perform(context)
 
-        # namespace: /robot1 (Nav2 쪽), robot1 (tracking launch 인자)
-        ns_full = f'/robot{robot_id}'      # 예: /robot1
-        ns_plain = f'robot{robot_id}'      # 예: robot1
+        ns_full = f'/robot{robot_id}'   # 예: /robot1
+        ns_plain = f'robot{robot_id}'   # 예: robot1
 
-        # ---- 1) initial pose 파일에서 x, y, yaw 읽기 ----
+        # ---- 1) initial pose 파일 읽기 ----
         try:
             with open(initial_pose_file, 'r') as f:
                 content = f.read().strip()
@@ -88,7 +85,6 @@ def generate_launch_description():
         except Exception as e:
             print(f"[twocops_bringup] Failed to read initial pose file: {initial_pose_file}")
             print(f"[twocops_bringup] Error: {e}")
-            # 문제 있으면 일단 0,0,0으로라도 진행 (원하면 여기서 종료시키도록 바꿀 수 있음)
             initial_x, initial_y, initial_yaw = '0.0', '0.0', '0.0'
 
         # ---- 2) Step1: DOCK 상태 체크 & 필요 시 UNDOCK ----
@@ -108,7 +104,7 @@ def generate_launch_description():
             output='screen',
         )
 
-        # ---- 4) Step3: nav2pose.launch.py 실행 (prep_checker 종료 후) ----
+        # ---- 4) Step3: nav2pose.launch.py 실행 ----
         nav2pose_pkg_share = get_package_share_directory('turtlebot4_nav2pose')
         nav2pose_launch_path = os.path.join(
             nav2pose_pkg_share, 'launch', 'nav2pose.launch.py'
@@ -127,7 +123,19 @@ def generate_launch_description():
             }.items(),
         )
 
-        # ---- 5) Step4: tracking(yolo_move_robot.launch.py) 실행 ----
+        # ---- 5) Nav2ReadyWaiter: Nav2 액션 서버 준비될 때까지 대기 ----
+        nav2_ready_waiter_node = Node(
+            package='twocops_bringup',
+            executable='nav2_ready_waiter',
+            name=f'nav2_ready_waiter_robot{robot_id}',
+            output='screen',
+            parameters=[
+                {'robot_id': int(robot_id)},
+                {'timeout': 180.0},
+            ],
+        )
+
+        # ---- 6) Step4: tracking(yolo_move_robot.launch.py) 실행 ----
         tracking_pkg_share = get_package_share_directory('turtlebot4_tracking')
         tracking_launch_path = os.path.join(
             tracking_pkg_share, 'launch', 'yolo_move_robot.launch.py'
@@ -136,8 +144,6 @@ def generate_launch_description():
         tracking_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(tracking_launch_path),
             launch_arguments={
-                # yolo_move_robot.launch.py에서 namespace는 "robot1" 이런 형식으로 받도록 했으니,
-                # 기존에 쓰던 것처럼 그대로 사용
                 'namespace': ns_plain,
                 'model_path': tracking_model_path,
                 'rgb_topic': f'{ns_full}/oakd/rgb/image_raw/compressed',
@@ -146,30 +152,16 @@ def generate_launch_description():
             }.items(),
         )
 
-        # Nav2가 뜨는 시간(AMCL + Nav2 bringup + lifecycle 활성화)을 충분히 주기 위해
-        # prep_checker 종료 후 25~30초 정도 딜레이 후 tracking 시작
-        tracking_timer = TimerAction(
-            period=30.0,   # 필요하면 20.0, 25.0 등으로 조절
-            actions=[tracking_launch],
-        )
-
-        # ---- 6) Step5: TransitionManager 실행 ----
+        # ---- 7) Step5: TransitionManager 실행 ----
         transition_manager_node = Node(
             package='twocops_bringup',
             executable='transition_manager',
             name=f'transition_manager_robot{robot_id}',
             output='screen',
             parameters=[
-                {'robot_id': robot_id},
-                {'partner_robot_id': partner_robot_id},
+                {'robot_id': int(robot_id)},
+                {'partner_robot_id': int(partner_robot_id)},
             ],
-        )
-
-        # TransitionManager도 prep_checker가 끝난 뒤에 올리는 게 자연스러우니
-        # nav2pose + tracking_timer와 함께 on_exit 에 묶어준다.
-        transition_timer = TimerAction(
-            period=30.0,  # tracking과 비슷한 타이밍에 시작
-            actions=[transition_manager_node],
         )
 
         # ---- 이벤트 체인 구성 ----
@@ -181,11 +173,19 @@ def generate_launch_description():
             )
         )
 
-        # 2) prep_checker 종료 → nav2pose.launch + (30초 뒤) tracking 실행
+        # 2) prep_checker 종료 → nav2pose.launch + nav2_ready_waiter 실행
         event_after_prep = RegisterEventHandler(
             OnProcessExit(
                 target_action=prep_checker,
-                on_exit=[nav2pose_launch, tracking_timer, transition_timer],
+                on_exit=[nav2pose_launch, nav2_ready_waiter_node],
+            )
+        )
+
+        # 3) nav2_ready_waiter 종료(= Nav2 준비 완료) → tracking + transition_manager 실행
+        event_after_nav2_ready = RegisterEventHandler(
+            OnProcessExit(
+                target_action=nav2_ready_waiter_node,
+                on_exit=[tracking_launch, transition_manager_node],
             )
         )
 
@@ -193,6 +193,7 @@ def generate_launch_description():
             dock_state_manager,
             event_after_dock,
             event_after_prep,
+            event_after_nav2_ready,
         ]
 
     opaque_setup = OpaqueFunction(function=launch_setup)
