@@ -24,6 +24,7 @@ setup(
         'console_scripts': [
             'detection = turtlebot4_tracking.detection_node:main',
             'tracking = turtlebot4_tracking.tracking_node:main',
+            'target_calculator = turtlebot4_tracking.target_calculator:main',
         ],
     },
 )

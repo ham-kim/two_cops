@@ -4,7 +4,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Float32, Bool
 from geometry_msgs.msg import Twist
-class MoveRobot(Node):
+class TrackingNode(Node):
     def __init__(self):
         super().__init__('move_robot_override')
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
@@ -19,7 +19,7 @@ class MoveRobot(Node):
         self.create_subscription(Bool, 'object_detected', self.detect_cb, 10)
         self.target_dist = 1.0
         self.timer = self.create_timer(1.0 / 10.0, self.timer_callback)
-        self.get_logger().info(":fire: MoveRobot Override 60Hz 시작 — 필요할 때만 cmd_vel 출력")
+        self.get_logger().info(":fire: TrackingNode Override 10Hz 시작 — 필요할 때만 cmd_vel 출력")
     # ---------------- 콜백 ----------------
     def detect_cb(self, msg):
         self.object_detected = msg.data
@@ -63,7 +63,7 @@ class MoveRobot(Node):
         )
 def main(args=None):
     rclpy.init(args=args)
-    node = MoveRobot()
+    node = TrackingNode()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

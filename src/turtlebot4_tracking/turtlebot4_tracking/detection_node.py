@@ -14,7 +14,7 @@ import time
 import queue
 import threading
 
-class YOLODepthFusion(Node):
+class DetectionNode(Node):
     def __init__(self):
         super().__init__('yolo_depth_fusion')
 
@@ -79,7 +79,7 @@ class YOLODepthFusion(Node):
         # ===============================
         self.proc_thread = threading.Thread(target=self.process_thread_fn, daemon=True)
         self.proc_thread.start()
-        self.get_logger().info(":흰색_확인_표시: YOLODepthFusion with FPS-limit initialized")
+        self.get_logger().info(":흰색_확인_표시: DetectionNode with FPS-limit initialized")
     # ========================================================
     # RGB 콜백 → YOLO thread로 전달만 함
     # ========================================================
@@ -201,7 +201,7 @@ class YOLODepthFusion(Node):
         return float(depth_mm) / 1000.0
 def main(args=None):
     rclpy.init(args=args)
-    node = YOLODepthFusion()
+    node = DetectionNode()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
