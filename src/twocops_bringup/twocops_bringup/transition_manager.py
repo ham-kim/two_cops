@@ -41,11 +41,11 @@ class TransitionManager(Node):
         self.robot_id = robot_id
         self.partner_robot_id = partner_robot_id
 
-        self.ns = f"/robot{robot_id}"
+        self.robot_ns = f"/robot{robot_id}"
         self.partner_ns = f"/robot{partner_robot_id}"
 
         self.get_logger().info(
-            f"🤖 TransitionManager started for {self.ns}, partner={self.partner_ns}"
+            f"🤖 TransitionManager started for {self.robot_ns}, partner={self.partner_ns}"
         )
 
         # 상태 변수
