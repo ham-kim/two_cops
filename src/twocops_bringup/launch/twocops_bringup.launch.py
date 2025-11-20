@@ -5,6 +5,7 @@ from launch.actions import (
     RegisterEventHandler,
     ExecuteProcess,
     IncludeLaunchDescription,
+    TimerAction,
 )
 from launch.substitutions import LaunchConfiguration
 from launch.event_handlers import OnProcessExit
@@ -49,16 +50,25 @@ def generate_launch_description():
         description='Text file containing "x y yaw" for initial pose',
     )
 
-    # 실제 액션 구성은 OpaqueFunction 안에서 context를 써서 구성
+    # tracking에서 쓸 YOLO 모델 경로 (원하면 launch에서 override 가능)
+    declare_tracking_model_path = DeclareLaunchArgument(
+        'tracking_model_path',
+        default_value=os.path.expanduser('~/turtlebot4_ws/model/best.pt'),
+        description='YOLO model path for turtlebot4_tracking',
+    )
+
+    # ================== 실제 액션 구성 ==================
     def launch_setup(context, *args, **kwargs):
         robot_id = LaunchConfiguration('robot_id').perform(context)
         map_yaml = LaunchConfiguration('map').perform(context)
         params_file = LaunchConfiguration('params_file').perform(context)
         nav2_params_file = LaunchConfiguration('nav2_params_file').perform(context)
         initial_pose_file = LaunchConfiguration('initial_pose_file').perform(context)
+        tracking_model_path = LaunchConfiguration('tracking_model_path').perform(context)
 
-        # namespace: /robot1 형태
-        ns = f'/robot{robot_id}'
+        # namespace: /robot1 (Nav2 쪽), robot1 (tracking launch 인자)
+        ns_full = f'/robot{robot_id}'      # 예: /robot1
+        ns_plain = f'robot{robot_id}'      # 예: robot1
 
         # ---- 1) initial pose 파일에서 x, y, yaw 읽기 ----
         try:
@@ -69,10 +79,9 @@ def generate_launch_description():
                 raise ValueError(f"initial_pose_file must contain exactly 3 values, got: {content}")
             initial_x, initial_y, initial_yaw = parts
         except Exception as e:
-            # 파일 관련 문제 있으면 바로 에러 찍고 종료되도록
             print(f"[twocops_bringup] Failed to read initial pose file: {initial_pose_file}")
             print(f"[twocops_bringup] Error: {e}")
-            # 그냥 기본값 0,0,0 으로라도 진행하고 싶다면 아래처럼:
+            # 문제 있으면 일단 0,0,0으로라도 진행 (원하면 여기서 종료시키도록 바꿀 수 있음)
             initial_x, initial_y, initial_yaw = '0.0', '0.0', '0.0'
 
         # ---- 2) Step1: DOCK 상태 체크 & 필요 시 UNDOCK ----
@@ -85,7 +94,6 @@ def generate_launch_description():
         )
 
         # ---- 3) Step2: prep_checker.sh 실행 (DockStateManager 종료 후) ----
-        # prep_checker.sh 경로 (필요하면 환경 맞게 수정)
         prep_checker_script = os.path.expanduser('~/turtlebot4_ws/prep_checker.sh')
 
         prep_checker = ExecuteProcess(
@@ -102,7 +110,7 @@ def generate_launch_description():
         nav2pose_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(nav2pose_launch_path),
             launch_arguments={
-                'namespace': ns,
+                'namespace': ns_full,
                 'map': map_yaml,
                 'params_file': params_file,
                 'nav2_params_file': nav2_params_file,
@@ -110,6 +118,32 @@ def generate_launch_description():
                 'initial_y': initial_y,
                 'initial_yaw': initial_yaw,
             }.items(),
+        )
+
+        # ---- 5) Step4: tracking(yolo_move_robot.launch.py) 실행 ----
+        tracking_pkg_share = get_package_share_directory('turtlebot4_tracking')
+        tracking_launch_path = os.path.join(
+            tracking_pkg_share, 'launch', 'yolo_move_robot.launch.py'
+        )
+
+        tracking_launch = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(tracking_launch_path),
+            launch_arguments={
+                # yolo_move_robot.launch.py에서 namespace는 "robot1" 이런 형식으로 받도록 했으니,
+                # 기존에 쓰던 것처럼 그대로 사용
+                'namespace': ns_plain,
+                'model_path': tracking_model_path,
+                'rgb_topic': f'{ns_full}/oakd/rgb/image_raw/compressed',
+                'depth_topic': f'{ns_full}/oakd/stereo/image_raw',
+                'cam_info_topic': f'{ns_full}/oakd/rgb/camera_info',
+            }.items(),
+        )
+
+        # Nav2가 뜨는 시간(AMCL + Nav2 bringup + lifecycle 활성화)을 충분히 주기 위해
+        # prep_checker 종료 후 25~30초 정도 딜레이 후 tracking 시작
+        tracking_timer = TimerAction(
+            period=30.0,   # 필요하면 20.0, 25.0 등으로 조절
+            actions=[tracking_launch],
         )
 
         # ---- 이벤트 체인 구성 ----
@@ -121,15 +155,14 @@ def generate_launch_description():
             )
         )
 
-        # 2) prep_checker 종료 → nav2pose.launch 실행
+        # 2) prep_checker 종료 → nav2pose.launch + (30초 뒤) tracking 실행
         event_after_prep = RegisterEventHandler(
             OnProcessExit(
                 target_action=prep_checker,
-                on_exit=[nav2pose_launch],
+                on_exit=[nav2pose_launch, tracking_timer],
             )
         )
 
-        # 최종적으로 실행될 액션들
         return [
             dock_state_manager,
             event_after_dock,
@@ -144,5 +177,6 @@ def generate_launch_description():
         declare_params,
         declare_nav2_params,
         declare_initial_pose_file,
+        declare_tracking_model_path,
         opaque_setup,
     ])
