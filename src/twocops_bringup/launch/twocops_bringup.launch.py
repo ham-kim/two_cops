@@ -21,9 +21,15 @@ import os
 def generate_launch_description():
     # ----- Launch arguments -----
     declare_robot_id = DeclareLaunchArgument(
-        'robot_id',
-        default_value='1',
-        description='TurtleBot robot index (1 → /robot1)'
+    'robot_id',
+    default_value='1',
+    description='Robot ID (1 or 3)',
+)
+
+    declare_partner_robot_id = DeclareLaunchArgument(
+        'partner_robot_id',
+        default_value='3',
+        description='Partner Robot ID (opposite of robot_id)',
     )
 
     declare_map = DeclareLaunchArgument(
@@ -60,6 +66,7 @@ def generate_launch_description():
     # ================== 실제 액션 구성 ==================
     def launch_setup(context, *args, **kwargs):
         robot_id = LaunchConfiguration('robot_id').perform(context)
+        partner_robot_id = LaunchConfiguration('partner_robot_id').perform(context)
         map_yaml = LaunchConfiguration('map').perform(context)
         params_file = LaunchConfiguration('params_file').perform(context)
         nav2_params_file = LaunchConfiguration('nav2_params_file').perform(context)
@@ -146,6 +153,25 @@ def generate_launch_description():
             actions=[tracking_launch],
         )
 
+        # ---- 6) Step5: TransitionManager 실행 ----
+        transition_manager_node = Node(
+            package='twocops_bringup',
+            executable='transition_manager',
+            name=f'transition_manager_robot{robot_id}',
+            output='screen',
+            parameters=[
+                {'robot_id': robot_id},
+                {'partner_robot_id': partner_robot_id},
+            ],
+        )
+
+        # TransitionManager도 prep_checker가 끝난 뒤에 올리는 게 자연스러우니
+        # nav2pose + tracking_timer와 함께 on_exit 에 묶어준다.
+        transition_timer = TimerAction(
+            period=30.0,  # tracking과 비슷한 타이밍에 시작
+            actions=[transition_manager_node],
+        )
+
         # ---- 이벤트 체인 구성 ----
         # 1) DockStateManager 종료 → prep_checker 실행
         event_after_dock = RegisterEventHandler(
@@ -159,7 +185,7 @@ def generate_launch_description():
         event_after_prep = RegisterEventHandler(
             OnProcessExit(
                 target_action=prep_checker,
-                on_exit=[nav2pose_launch, tracking_timer],
+                on_exit=[nav2pose_launch, tracking_timer, transition_timer],
             )
         )
 
@@ -173,6 +199,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         declare_robot_id,
+        declare_partner_robot_id,
         declare_map,
         declare_params,
         declare_nav2_params,
