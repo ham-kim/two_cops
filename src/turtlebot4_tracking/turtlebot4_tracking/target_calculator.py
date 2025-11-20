@@ -40,7 +40,7 @@ class TargetCalculator(Node):
             10
         )
         # ===== 퍼블리셔 =====
-        self.redcar_pose_pub = self.create_publisher(
+        self.target_state = self.create_publisher(
             PoseStamped,
             '/two_cops/target_state',
             10
@@ -112,7 +112,7 @@ class TargetCalculator(Node):
         pose_msg.pose.orientation.y = 0.0
         pose_msg.pose.orientation.z = math.sin(self.robot_yaw / 2.0)
         pose_msg.pose.orientation.w = math.cos(self.robot_yaw / 2.0)
-        self.redcar_pose_pub.publish(pose_msg)
+        self.target_state.publish(pose_msg)
         self.get_logger().info(
             f"[RED CAR] global pose -> "
             f"x={target_x:.3f}, y={target_y:.3f}, "

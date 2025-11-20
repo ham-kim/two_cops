@@ -31,6 +31,7 @@ setup(
             'docking_node = twocops_bringup.docking_node:main',
             'dock_state_manager = twocops_bringup.dock_state_manager:main',
             'transition_manager = twocops_bringup.transition_manager:main',
+            'nav2_ready_waiter = twocops_bringup.nav2_ready_waiter:main',
         ],
     },
 )

@@ -14,7 +14,7 @@ class TransitionManager(Node):
       - /robot<robot_id>/object_detected
       - /robot<partner_robot_id>/object_detected
       - /robot<partner_robot_id>/amcl_pose
-      - /robot<robot_id>/redcar_global_pose
+      - /robot<robot_id>/target_state
     를 보고 nav_to_pose 목표를 전환/취소하는 상태머신.
     """
 
@@ -51,7 +51,7 @@ class TransitionManager(Node):
         # 상태 변수
         self.robot_detected = False         # /robot1/object_detected
         self.partner_detected = False       # /robot3/object_detected
-        self.last_redcar_pose = None        # PoseStamped (robot1/redcar_global_pose)
+        self.last_target_pose = None        # PoseStamped (robot1/target_state)
         self.last_partner_pose = None       # PoseStamped (robot3/amcl_pose → pose만 추출)
 
         self.nav_client = ActionClient(
@@ -61,7 +61,7 @@ class TransitionManager(Node):
         )
 
         self.current_goal_handle = None
-        self.nav_state = 'IDLE'  # 'IDLE', 'NAV_TO_PARTNER', 'NAV_TO_REDCAR'
+        self.nav_state = 'IDLE'  # 'IDLE', 'NAV_TO_PARTNER', 'NAV_TO_TARGET'
         self.cancelling = False
 
         # ---- 구독자 ----
@@ -121,7 +121,7 @@ class TransitionManager(Node):
 
     def target_state(self, msg: PoseStamped):
         # /two_cops/target_state
-        self.last_redcar_pose = msg
+        self.last_target_pose = msg
 
     # ================= Nav2 goal 관리 =================
 
@@ -149,7 +149,7 @@ class TransitionManager(Node):
 
     def send_nav_goal(self, pose_stamped: PoseStamped, mode: str):
         """
-        mode: 'NAV_TO_PARTNER' or 'NAV_TO_REDCAR'
+        mode: 'NAV_TO_PARTNER' or 'NAV_TO_TARGET'
         """
         if self.current_goal_handle is not None or self.cancelling:
             return
@@ -226,10 +226,10 @@ class TransitionManager(Node):
             self.send_nav_goal(self.last_partner_pose, mode='NAV_TO_PARTNER')
             return
 
-        # 2-2) 그 외에는 항상 redcar_global_pose로 이동
-        if self.last_redcar_pose is not None:
-            # redcar_global_pose도 frame_id=map 이라고 가정
-            self.send_nav_goal(self.last_redcar_pose, mode='NAV_TO_REDCAR')
+        # 2-2) 그 외에는 항상 target_state로 이동
+        if self.last_target_pose is not None:
+            # target_state도 frame_id=map 이라고 가정
+            self.send_nav_goal(self.last_target_pose, mode='NAV_TO_TARGET')
 
 
 def main(args=None):
