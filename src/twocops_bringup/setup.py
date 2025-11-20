@@ -10,7 +10,10 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/launch', ['launch/docking.launch.py']),
+        ('share/' + package_name + '/launch', [
+            'launch/docking.launch.py',
+            'launch/twocops_bringup.launch.py',
+        ]),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -26,6 +29,7 @@ setup(
     entry_points={
         'console_scripts': [
             'docking_node = twocops_bringup.docking_node:main',
+            'dock_state_manager = twocops_bringup.dock_state_manager:main',
         ],
     },
 )
