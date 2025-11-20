@@ -42,7 +42,7 @@ class TargetCalculator(Node):
         # ===== 퍼블리셔 =====
         self.redcar_pose_pub = self.create_publisher(
             PoseStamped,
-            'redcar_global_pose',
+            '/two_cops/target_state',
             10
         )
         self.get_logger().info(":o: TargetCalculator initialized")

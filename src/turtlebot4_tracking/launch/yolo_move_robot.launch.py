@@ -45,6 +45,15 @@ def generate_launch_description():
         parameters=[]
     )
 
+    target_calculator = Node(
+        package='turtlebot4_tracking',
+        executable='target_calculator',
+        name='target_calculator',
+        namespace=namespace,
+        output='screen',
+        parameters=[]
+    )
+
     return LaunchDescription([
         declare_namespace,
         declare_model_path,
@@ -53,4 +62,5 @@ def generate_launch_description():
         declare_cam_info_topic,
         detection_node,
         tracking_node,
+        target_calculator,
     ])
